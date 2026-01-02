@@ -1,0 +1,62 @@
+name: Build and Release DMG
+
+on:
+  push:
+    branches: [ main, features ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    
+    steps:
+      - name: Checkout Public Repo (KyrosProApp)
+        uses: actions/checkout@v4
+
+      - name: Checkout Private Source (KryosPro)
+        uses: actions/checkout@v4
+        with:
+          repository: marcelinojackson-org/KyrosPro
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          path: KryosPro
+          ref: features # Or main, depending on which branch you want to build
+
+      - name: Setup Swift
+        uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "5.9"
+
+      - name: Build App
+        run: |
+          cd KryosPro
+          chmod +x scripts/build.sh
+          ./scripts/build.sh
+
+      - name: Create DMG
+        run: |
+          mkdir -p dist
+          APP_NAME="KryosPro"
+          APP_BUNDLE="KryosPro/$APP_NAME.app"
+          DMG_NAME="$APP_NAME.dmg"
+          
+          # Create temp dir for DMG
+          TMP_DIR=$(mktemp -d)
+          cp -R "$APP_BUNDLE" "$TMP_DIR/"
+          ln -s /Applications "$TMP_DIR/Applications"
+          
+          hdiutil create -volname "$APP_NAME" -srcfolder "$TMP_DIR" -ov -format UDZO "dist/$DMG_NAME"
+          
+      - name: Upload DMG Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KryosPro-DMG
+          path: dist/KryosPro.dmg
+
+      # Optional: Create a Release when tagged
+      # - name: Create Release
+      #   if: startsWith(github.ref, 'refs/tags/v')
+      #   uses: softprops/action-gh-release@v1
+      #   with:
+      #     files: dist/KryosPro.dmg
+      #   env:
+      #     GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
